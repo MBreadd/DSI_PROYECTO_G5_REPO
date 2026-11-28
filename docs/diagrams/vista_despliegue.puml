@@ -1,36 +1,65 @@
 @startuml vista_despliegue
-title Vista Física / Despliegue (Kruchten 4+1) - Topología de Ejecución
+title Vista Física / Despliegue (Kruchten 4+1) - Topología Multi-PC en Red LAN OGTI
 
 skinparam nodeRoundCorner 10
 skinparam defaultFontName Arial
 skinparam defaultFontSize 11
 skinparam monochrome false
 
-node "Estación de Trabajo Cliente\n(Mesa de Ayuda / Servidor Público)" as ClientNode #E8F4F8 {
-  artifact "Cliente HTTP / REST\n(Browser / Postman / CLI)" as ClientArtifact
-}
+package "Red LAN Institucional OGTI" {
 
-node "Servidor de Aplicación (Host On-Premise / Docker)" as AppServer #FFF2CC {
-  node "Node.js v24 LTS Runtime" as NodeRuntime {
-    component "Microservicio Service Desk\n(REST API Express / HTTP)" as MicroserviceApp #E1D5E7 {
-      port "Port 3000" as P3000
-      artifact "Presentation Layer (Controllers)" as ArtPres
-      artifact "Application Layer (Services)" as ArtApp
-      artifact "Domain Layer (GoF Patterns)" as ArtDom
-      artifact "Infrastructure Layer (Workers & Adapters)" as ArtInfra
+  node "PC Estación Solicitante\n(Usuario Interno)" as PC_Sol #E8F4F8 {
+    node "JVM 25 LTS" as JVM_Sol {
+      artifact "servicedesk-1.0.0.jar --client\n(Swing MVC + ServiceDeskTcpClient)" as Art_Sol
     }
   }
 
-  node "Subsistema de Almacenamiento" as StorageNode #D5E8D4 {
-    database "Almacén de Tickets\n(InMemory / Persistencia Local)" as DBInstance
+  node "PC Estación Soporte N1\n(Mesa de Ayuda SPOC)" as PC_N1 #E8F4F8 {
+    node "JVM 25 LTS" as JVM_N1 {
+      artifact "servicedesk-1.0.0.jar --client\n(Swing MVC + ServiceDeskTcpClient)" as Art_N1
+    }
+  }
+
+  node "PC Estación Soporte N2\n(Infraestructura y Campo)" as PC_N2 #E8F4F8 {
+    node "JVM 25 LTS" as JVM_N2 {
+      artifact "servicedesk-1.0.0.jar --client\n(Swing MVC + ServiceDeskTcpClient)" as Art_N2
+    }
+  }
+
+  node "PC Estación Soporte N3\n(Arquitectura y Especialistas)" as PC_N3 #E8F4F8 {
+    node "JVM 25 LTS" as JVM_N3 {
+      artifact "servicedesk-1.0.0.jar --client\n(Swing MVC + ServiceDeskTcpClient)" as Art_N3
+    }
+  }
+
+  node "Servidor Central OGTI\n(Host On-Premise LAN)" as AppServer #FFF2CC {
+    node "JVM 25 LTS (--server)" as JvmServer {
+      component "servicedesk-1.0.0.jar --server" as ServerApp #E1D5E7 {
+        port "TCP :5050" as P5050
+        artifact "ServiceDeskTcpServer\n(NDJSON + JsonCodec)" as ArtTcpServer
+        artifact "TicketService\n(Application Layer)" as ArtApp
+        artifact "Domain Layer\n(Factory Method, Chain, Observer)" as ArtDom
+        artifact "SlaSchedulerWorker\n(Monitoreo SLA + Push TCP)" as ArtWorker
+        artifact "SqliteTicketRepository\n(sqlite-jdbc)" as ArtRepo
+      }
+    }
+
+    node "Almacenamiento Local Servidor" as StorageNode #D5E8D4 {
+      database "SQLite\n(servicedesk.db)" as SqliteDB
+    }
   }
 }
 
-ClientArtifact --> P3000 : HTTP 1.1 / JSON (REST)\nTLS / Intranet Institucional
-P3000 --> ArtPres
-ArtPres --> ArtApp
+Art_Sol <--> P5050 : Sockets TCP Puerto 5050\nNDJSON UTF-8 (Bidireccional)
+Art_N1 <--> P5050 : Sockets TCP Puerto 5050\nNDJSON UTF-8 (Comandos + SLA_ALERT)
+Art_N2 <--> P5050 : Sockets TCP Puerto 5050\nNDJSON UTF-8 (Comandos + SLA_ALERT)
+Art_N3 <--> P5050 : Sockets TCP Puerto 5050\nNDJSON UTF-8 (Comandos + SLA_ALERT)
+
+P5050 --> ArtTcpServer
+ArtTcpServer --> ArtApp
+ArtWorker --> ArtApp
 ArtApp --> ArtDom
-ArtDom --> ArtInfra
-ArtInfra --> DBInstance : Acceso Directo a Memoria / I/O
+ArtApp --> ArtRepo
+ArtRepo --> SqliteDB : JDBC Local (ACID)
 
 @enduml

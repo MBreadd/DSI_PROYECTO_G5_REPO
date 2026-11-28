@@ -1,247 +1,412 @@
 @startuml clases_diseno
-title Diagrama de Clases de Diseño (UML 2.5.1) - Microservicio Mesa de Ayuda TI
+title Diagrama de Clases de Diseño (UML 2.5.1) - Service Desk Java 25 (TCP + Swing MVC + SQLite)
 
 skinparam classAttributeIconSize 0
 skinparam monochrome false
 skinparam roundcorner 6
 skinparam defaultFontName Arial
-skinparam defaultFontSize 11
+skinparam defaultFontSize 10
 skinparam packageStyle frame
 
-package "Presentation Layer" {
-  class TicketController {
-    - ticketService: TicketService
-    + TicketController(ticketService: TicketService)
-    + createTicket(req: HttpRequest, res: HttpResponse): HttpResponse
-    + verifyAndEscalateSla(req: HttpRequest, res: HttpResponse): HttpResponse
-    + getTicketById(req: HttpRequest, res: HttpResponse): HttpResponse
+package "pe.edu.unmsm.fisi.servicedesk.presentation" #E6F2FF {
+  class ServiceDeskApplication {
+    + {static} main(args: String[]): void
   }
 
-  class CreateTicketDTO {
-    + title: string
-    + description: string
-    + category: string
-    + impact: string
-    + urgency: string
-    + requesterId: string
-  }
-}
-
-package "Application Layer" {
-  class TicketService {
-    - ticketRepository: ITicketRepository
-    - slaNotifier: ISlaSubject
-    - escalationChain: SupportLevelHandler
-    + TicketService(repo: ITicketRepository, notifier: ISlaSubject, chain: SupportLevelHandler)
-    + createTicket(dto: CreateTicketDTO): Ticket
-    + verifyAndEscalateTicket(ticketId: string): EscalationResult
-    + getTicket(ticketId: string): Ticket
+  class MainDashboardFrame {
+    - controller: DesktopTicketController
+    - ticketTable: JTable
+    - alertBannerArea: JTextArea
+    + MainDashboardFrame(controller: DesktopTicketController)
+    + renderTickets(tickets: List<TicketDTO>): void
+    + appendSlaAlert(event: SlaBreachEvent): void
+    + showError(message: String): void
   }
 
-  class EscalationResult {
-    + ticketId: string
-    + previousLevel: SupportLevel
-    + newLevel: SupportLevel
-    + status: string
-    + message: string
-    + escalatedAt: Date
+  class DesktopTicketController {
+    - tcpClient: ServiceDeskTcpClient
+    - view: MainDashboardFrame
+    + DesktopTicketController(tcpClient: ServiceDeskTcpClient)
+    + bindView(view: MainDashboardFrame): void
+    + createTicket(dto: CreateTicketDTO): void
+    + refreshTickets(): void
+    + takeTicket(ticketId: String, agentName: String): void
+    + manualEscalate(ticketId: String, reason: String): void
+    + resolveTicket(ticketId: String, notes: String): void
+    + simulateSlaExpiration(ticketId: String): void
   }
 }
 
-package "Domain Layer - Entities & Values" {
-  enum TicketCategory {
-    HARDWARE
-    SOFTWARE
-    NETWORK
-    ACCESS
+package "pe.edu.unmsm.fisi.servicedesk.application" #FFF2CC {
+  package "dto" {
+    class CreateTicketDTO <<record>> {
+      + title: String
+      + description: String
+      + category: String
+      + impact: String
+      + urgency: String
+      + requesterId: String
+      + simulationSlaSeconds: Long
+    }
+
+    class TicketDTO <<record>> {
+      + id: String
+      + code: String
+      + title: String
+      + description: String
+      + requesterId: String
+      + category: TicketCategory
+      + impact: ImpactLevel
+      + urgency: UrgencyLevel
+      + priority: PriorityLevel
+      + status: TicketStatus
+      + currentLevel: SupportLevel
+      + assignedAgent: String
+      + resolutionNotes: String
+      + createdAt: Instant
+      + dueAt: Instant
+      + olaDueAt: Instant
+      + resolvedAt: Instant
+      + slaBreached: boolean
+      + remainingSeconds: long
+      + supportProtocol: String
+      + escalationHistory: List<EscalationRecord>
+      + {static} fromEntity(ticket: Ticket, now: Instant): TicketDTO
+    }
   }
 
-  enum PriorityLevel {
-    P1_CRITICAL
-    P2_HIGH
-    P3_MEDIUM
-    P4_LOW
-  }
+  package "services" {
+    interface ITicketService {
+      + createTicket(dto: CreateTicketDTO): Ticket
+      + createTicket(dto: CreateTicketDTO, now: Instant): Ticket
+      + verifyAndEscalateTicket(ticketId: String, now: Instant): EscalationResult
+      + evaluateActiveTicketsSla(now: Instant): List<EscalationResult>
+      + takeTicket(ticketId: String, agentName: String): Ticket
+      + manualEscalate(ticketId: String, reason: String, now: Instant): EscalationResult
+      + resolveTicket(ticketId: String, resolutionNotes: String, now: Instant): Ticket
+      + closeTicket(ticketId: String): Ticket
+      + reopenTicket(ticketId: String): Ticket
+      + simulateSlaExpiration(ticketId: String, now: Instant): Ticket
+      + getTicket(ticketId: String): Ticket
+      + listTickets(): List<Ticket>
+      + listTicketsByLevel(level: SupportLevel): List<Ticket>
+    }
 
-  enum TicketStatus {
-    OPEN
-    IN_PROGRESS
-    ESCALATED
-    RESOLVED
-    CLOSED
-  }
-
-  enum SupportLevel {
-    LEVEL_1
-    LEVEL_2
-    LEVEL_3
-  }
-
-  class EscalationRecord {
-    + id: string
-    + fromLevel: SupportLevel
-    + toLevel: SupportLevel
-    + reason: string
-    + timestamp: Date
-  }
-
-  abstract class Ticket {
-    - id: string
-    - title: string
-    - description: string
-    - category: TicketCategory
-    - priority: PriorityLevel
-    - status: TicketStatus
-    - currentLevel: SupportLevel
-    - createdAt: Date
-    - dueAt: Date
-    - escalationHistory: EscalationRecord[]
-    + Ticket(id: string, title: string, desc: string, cat: TicketCategory, prio: PriorityLevel, slaHours: number)
-    + getId(): string
-    + getTitle(): string
-    + getCategory(): TicketCategory
-    + getPriority(): PriorityLevel
-    + getStatus(): TicketStatus
-    + getCurrentLevel(): SupportLevel
-    + getCreatedAt(): Date
-    + getDueAt(): Date
-    + getEscalationHistory(): EscalationRecord[]
-    + isSlaBreached(currentTime: Date): boolean
-    + escalate(targetLevel: SupportLevel, reason: string): void
-    + resolve(): void
-    + {abstract} calculateDefaultSlaHours(): number
-  }
-
-  class HardwareTicket extends Ticket {
-    + calculateDefaultSlaHours(): number
-  }
-
-  class SoftwareTicket extends Ticket {
-    + calculateDefaultSlaHours(): number
-  }
-
-  class NetworkTicket extends Ticket {
-    + calculateDefaultSlaHours(): number
-  }
-
-  class AccessTicket extends Ticket {
-    + calculateDefaultSlaHours(): number
+    class TicketService implements ITicketService {
+      - ticketRepository: ITicketRepository
+      - slaNotifier: ISlaSubject
+      - escalationChain: SupportLevelHandler
+      - factories: Map<TicketCategory, TicketFactory>
+      + TicketService(repo: ITicketRepository, notifier: ISlaSubject, chain: SupportLevelHandler)
+    }
   }
 }
 
-package "Domain Layer - Patrón Factory Method (GoF)" {
-  abstract class TicketFactory {
-    + createTicket(data: CreateTicketData): Ticket
-    # {abstract} buildTicket(data: CreateTicketData, priority: PriorityLevel): Ticket
-    - resolvePriority(impact: string, urgency: string): PriorityLevel
+package "pe.edu.unmsm.fisi.servicedesk.domain" #F2E6FF {
+  package "enums" {
+    enum TicketCategory {
+      HARDWARE
+      SOFTWARE
+      NETWORK
+      ACCESS
+    }
+    enum ImpactLevel {
+      HIGH
+      MEDIUM
+      LOW
+    }
+    enum UrgencyLevel {
+      HIGH
+      MEDIUM
+      LOW
+    }
+    enum PriorityLevel {
+      P1_CRITICAL
+      P2_HIGH
+      P3_MEDIUM
+      P4_LOW
+      - resolutionHours: int
+      - responseMinutes: int
+      - alertThresholdRatio: double
+    }
+    enum TicketStatus {
+      OPEN
+      IN_PROGRESS
+      ESCALATED
+      RESOLVED
+      CLOSED
+    }
+    enum SupportLevel {
+      LEVEL_1
+      LEVEL_2
+      LEVEL_3
+    }
   }
 
-  class HardwareTicketFactory extends TicketFactory {
-    # buildTicket(data: CreateTicketData, priority: PriorityLevel): Ticket
+  package "entities" {
+    class EscalationRecord <<record>> {
+      + id: String
+      + ticketId: String
+      + fromLevel: SupportLevel
+      + toLevel: SupportLevel
+      + reason: String
+      + timestamp: Instant
+    }
+
+    abstract class Ticket {
+      - id: String
+      - code: String
+      - title: String
+      - description: String
+      - requesterId: String
+      - category: TicketCategory
+      - impact: ImpactLevel
+      - urgency: UrgencyLevel
+      - priority: PriorityLevel
+      - createdAt: Instant
+      - dueAt: Instant
+      - olaDueAt: Instant
+      - status: TicketStatus
+      - currentLevel: SupportLevel
+      - assignedAgent: String
+      - resolutionNotes: String
+      - resolvedAt: Instant
+      - nearBreachNotified: boolean
+      - escalationHistory: List<EscalationRecord>
+      + {abstract} calculateDefaultSlaHours(): double
+      + {abstract} getSupportProtocol(): String
+      + isSlaBreached(currentTime: Instant): boolean
+      + isOlaBreached(currentTime: Instant): boolean
+      + isNearSlaBreach(currentTime: Instant): boolean
+      + isActive(): boolean
+      + takeTicket(agentName: String): void
+      + escalate(targetLevel: SupportLevel, reason: String, timestamp: Instant, nextLevelOla: Duration): void
+      + resolve(notes: String, timestamp: Instant): void
+      + close(): void
+      + reopen(): void
+      + forceExpireAt(expiredInstant: Instant): void
+    }
+
+    class HardwareTicket extends Ticket {
+      + calculateDefaultSlaHours(): double
+      + getSupportProtocol(): String
+    }
+    class SoftwareTicket extends Ticket {
+      + calculateDefaultSlaHours(): double
+      + getSupportProtocol(): String
+    }
+    class NetworkTicket extends Ticket {
+      + calculateDefaultSlaHours(): double
+      + getSupportProtocol(): String
+    }
+    class AccessTicket extends Ticket {
+      + calculateDefaultSlaHours(): double
+      + getSupportProtocol(): String
+    }
   }
 
-  class SoftwareTicketFactory extends TicketFactory {
-    # buildTicket(data: CreateTicketData, priority: PriorityLevel): Ticket
+  package "factory" {
+    class CreateTicketData <<record>> {
+      + title: String
+      + description: String
+      + category: TicketCategory
+      + impact: ImpactLevel
+      + urgency: UrgencyLevel
+      + requesterId: String
+      + simulationSlaSeconds: Long
+    }
+
+    abstract class TicketFactory {
+      + createTicket(data: CreateTicketData, seqNumber: long, now: Instant): Ticket
+      # {abstract} buildTicket(id: String, code: String, data: CreateTicketData, prio: PriorityLevel, createdAt: Instant, dueAt: Instant): Ticket
+      + resolvePriority(impact: ImpactLevel, urgency: UrgencyLevel): PriorityLevel
+    }
+
+    class HardwareTicketFactory extends TicketFactory
+    class SoftwareTicketFactory extends TicketFactory
+    class NetworkTicketFactory extends TicketFactory
+    class AccessTicketFactory extends TicketFactory
   }
 
-  class NetworkTicketFactory extends TicketFactory {
-    # buildTicket(data: CreateTicketData, priority: PriorityLevel): Ticket
+  package "chain" {
+    class EscalationResult <<record>> {
+      + ticketId: String
+      + ticketCode: String
+      + escalated: boolean
+      + previousLevel: SupportLevel
+      + newLevel: SupportLevel
+      + status: TicketStatus
+      + message: String
+      + timestamp: Instant
+    }
+
+    abstract class SupportLevelHandler {
+      # nextHandler: SupportLevelHandler
+      + setNext(handler: SupportLevelHandler): SupportLevelHandler
+      + handle(ticket: Ticket, reason: String, now: Instant): EscalationResult
+      # {abstract} canHandle(ticket: Ticket): boolean
+      # {abstract} processEscalation(ticket: Ticket, reason: String, now: Instant): EscalationResult
+    }
+
+    class L1SupportHandler extends SupportLevelHandler
+    class L2SupportHandler extends SupportLevelHandler
+    class L3SupportHandler extends SupportLevelHandler
   }
 
-  class AccessTicketFactory extends TicketFactory {
-    # buildTicket(data: CreateTicketData, priority: PriorityLevel): Ticket
+  package "observer" {
+    enum SlaAlertType {
+      NEAR_BREACH
+      BREACHED
+    }
+
+    class SlaBreachEvent <<record>> {
+      + eventId: String
+      + ticketId: String
+      + ticketCode: String
+      + title: String
+      + category: TicketCategory
+      + priority: PriorityLevel
+      + currentLevel: SupportLevel
+      + alertType: SlaAlertType
+      + dueAt: Instant
+      + detectedAt: Instant
+      + reason: String
+    }
+
+    interface ISlaObserver {
+      + onSlaBreached(event: SlaBreachEvent): void
+    }
+
+    interface ISlaSubject {
+      + attach(observer: ISlaObserver): void
+      + detach(observer: ISlaObserver): void
+      + notifyObservers(event: SlaBreachEvent): void
+    }
+
+    class SlaBreachNotifier implements ISlaSubject {
+      - observers: List<ISlaObserver>
+      + attach(observer: ISlaObserver): void
+      + detach(observer: ISlaObserver): void
+      + notifyObservers(event: SlaBreachEvent): void
+    }
+  }
+
+  package "repositories" {
+    interface ITicketRepository {
+      + save(ticket: Ticket): void
+      + update(ticket: Ticket): void
+      + findById(id: String): Optional<Ticket>
+      + findAll(): List<Ticket>
+      + findActiveTickets(): List<Ticket>
+      + nextSequenceNumber(): long
+    }
   }
 }
 
-package "Domain Layer - Patrón Chain of Responsibility (GoF)" {
-  abstract class SupportLevelHandler {
-    # nextHandler: SupportLevelHandler
-    + setNext(handler: SupportLevelHandler): SupportLevelHandler
-    + handle(ticket: Ticket, reason: string): EscalationResult
-    # {abstract} processEscalation(ticket: Ticket, reason: string): EscalationResult
-    # {abstract} canHandle(ticket: Ticket): boolean
+package "pe.edu.unmsm.fisi.servicedesk.infrastructure" #E8F8F5 {
+  package "network" {
+    class TcpProtocolMessage <<record>> {
+      + type: String
+      + action: String
+      + requestId: String
+      + ok: boolean
+      + error: String
+      + payload: JsonElement
+      + {static} request(requestId: String, action: String, payload: JsonElement): TcpProtocolMessage
+      + {static} okResponse(requestId: String, action: String, payload: JsonElement): TcpProtocolMessage
+      + {static} errorResponse(requestId: String, action: String, error: String): TcpProtocolMessage
+      + {static} event(action: String, payload: JsonElement): TcpProtocolMessage
+    }
+
+    class JsonCodec <<utility>> {
+      + {static} gson(): Gson
+    }
+
+    class ServiceDeskTcpServer {
+      - port: int
+      - ticketService: ITicketService
+      - serverSocket: ServerSocket
+      - clientWriters: Set<PrintWriter>
+      + start(): void
+      + broadcastEvent(action: String, payload: Object): void
+      + stop(): void
+    }
+
+    class ServiceDeskTcpClient {
+      - host: String
+      - port: int
+      - socket: Socket
+      - pendingRequests: Map<String, CompletableFuture<TcpProtocolMessage>>
+      + connect(): void
+      + sendRequest(action: String, payload: Object): TcpProtocolMessage
+      + setEventListener(listener: Consumer<TcpProtocolMessage>): void
+      + close(): void
+    }
   }
 
-  class L1SupportHandler extends SupportLevelHandler {
-    # processEscalation(ticket: Ticket, reason: string): EscalationResult
-    # canHandle(ticket: Ticket): boolean
+  package "persistence" {
+    class SqliteTicketRepository implements ITicketRepository {
+      - jdbcUrl: String
+      + SqliteTicketRepository(dbPath: String)
+      + save(ticket: Ticket): void
+      + update(ticket: Ticket): void
+      + findById(id: String): Optional<Ticket>
+      + findAll(): List<Ticket>
+      + findActiveTickets(): List<Ticket>
+      + nextSequenceNumber(): long
+    }
+
+    class InMemoryTicketRepository implements ITicketRepository {
+      - storage: ConcurrentHashMap<String, Ticket>
+      - sequence: AtomicLong
+      + save(ticket: Ticket): void
+      + update(ticket: Ticket): void
+      + findById(id: String): Optional<Ticket>
+      + findAll(): List<Ticket>
+      + findActiveTickets(): List<Ticket>
+      + nextSequenceNumber(): long
+    }
   }
 
-  class L2SupportHandler extends SupportLevelHandler {
-    # processEscalation(ticket: Ticket, reason: string): EscalationResult
-    # canHandle(ticket: Ticket): boolean
-  }
+  package "observers & workers" {
+    class ConsoleLogObserver implements ISlaObserver {
+      + onSlaBreached(event: SlaBreachEvent): void
+    }
 
-  class L3SupportHandler extends SupportLevelHandler {
-    # processEscalation(ticket: Ticket, reason: string): EscalationResult
-    # canHandle(ticket: Ticket): boolean
+    class TcpBroadcastObserver implements ISlaObserver {
+      - tcpServer: ServiceDeskTcpServer
+      + onSlaBreached(event: SlaBreachEvent): void
+    }
+
+    class SlaSchedulerWorker {
+      - ticketService: ITicketService
+      - scheduler: ScheduledExecutorService
+      + start(intervalMillis: long): void
+      + stop(): void
+    }
   }
 }
 
-package "Domain Layer - Patrón Observer (GoF)" {
-  class SlaBreachEvent {
-    + ticketId: string
-    + category: TicketCategory
-    + priority: PriorityLevel
-    + dueAt: Date
-    + breachedAt: Date
-    + breachReason: string
-  }
-
-  interface ISlaObserver {
-    + onSlaBreached(event: SlaBreachEvent): void
-  }
-
-  interface ISlaSubject {
-    + attach(observer: ISlaObserver): void
-    + detach(observer: ISlaObserver): void
-    + notify(event: SlaBreachEvent): void
-  }
-
-  class SlaBreachNotifier implements ISlaSubject {
-    - observers: ISlaObserver[]
-    + attach(observer: ISlaObserver): void
-    + detach(observer: ISlaObserver): void
-    + notify(event: SlaBreachEvent): void
-  }
-}
-
-package "Domain / Infrastructure - Repositorio" {
-  interface ITicketRepository {
-    + save(ticket: Ticket): void
-    + findById(id: string): Ticket
-    + findAll(): Ticket[]
-    + update(ticket: Ticket): void
-  }
-
-  class InMemoryTicketRepository implements ITicketRepository {
-    - tickets: Map<string, Ticket>
-    + save(ticket: Ticket): void
-    + findById(id: string): Ticket
-    + findAll(): Ticket[]
-    + update(ticket: Ticket): void
-  }
-
-  class ConsoleLogObserver implements ISlaObserver {
-    + onSlaBreached(event: SlaBreachEvent): void
-  }
-
-  class EmailAlertObserver implements ISlaObserver {
-    + onSlaBreached(event: SlaBreachEvent): void
-  }
-}
-
-' Relaciones de Asociación y Uso
-TicketController --> TicketService : invoca >
-TicketController ..> CreateTicketDTO : usa >
+' Relaciones principales
+ServiceDeskApplication ..> ServiceDeskTcpServer : inicia (--server) >
+ServiceDeskApplication ..> MainDashboardFrame : inicia (--client) >
+MainDashboardFrame "1" *-- "1" DesktopTicketController : coordina >
+DesktopTicketController --> ServiceDeskTcpClient : envía comandos TCP >
+ServiceDeskTcpClient ..> ServiceDeskTcpServer : Socket TCP 5050 (NDJSON) >
+ServiceDeskTcpClient ..> TcpProtocolMessage : serializa/deserializa >
+ServiceDeskTcpServer ..> TcpProtocolMessage : procesa tramas >
+ServiceDeskTcpServer --> ITicketService : delega comandos >
 TicketService --> ITicketRepository : persiste en >
 TicketService --> ISlaSubject : notifica vía >
-TicketService --> SupportLevelHandler : delega escalamiento a >
-TicketService ..> TicketFactory : delega creación a >
-
-Ticket *-- EscalationRecord : contiene historial >
-SupportLevelHandler --> SupportLevelHandler : siguiente en cadena (1..0..1) >
-SlaBreachNotifier o-- ISlaObserver : mantiene lista de observadores >
-ISlaObserver ..> SlaBreachEvent : recibe >
+TicketService --> SupportLevelHandler : delega escalamiento >
+TicketService ..> TicketFactory : delega creación >
+TicketService ..> TicketDTO : mapea >
+DesktopTicketController ..> CreateTicketDTO : envía >
+Ticket *-- "0..*" EscalationRecord : contiene historial >
+SupportLevelHandler o--> "0..1" SupportLevelHandler : nextHandler >
+SlaBreachNotifier o-- "0..*" ISlaObserver : suscriptores >
+ISlaObserver ..> SlaBreachEvent : consume >
+TcpBroadcastObserver --> ServiceDeskTcpServer : difunde SLA_ALERT >
+SlaSchedulerWorker --> ITicketService : evalúa SLA periódicamente >
 
 @enduml

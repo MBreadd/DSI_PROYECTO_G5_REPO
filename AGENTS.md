@@ -17,10 +17,10 @@
 - Organización / Contexto: Oficina de Tecnologías de la Información de una entidad pública.
 - Problema Central: Registro, priorización, escalamiento y cierre de incidencias de TI dentro de acuerdos de nivel de servicio (SLA) formalizados bajo buenas prácticas ITIL.
 - Caso de Uso Crítico (Vertical Slice): Registrar una incidencia y escalarla automáticamente al nivel siguiente si se vence el SLA.
-- Estilo Arquitectónico Base: MVC + API REST para un microservicio de gestión de tickets.
+- Estilo Arquitectónico Base: Arquitectura Cliente-Servidor TCP (NDJSON) + Desktop MVC (Java Swing) + SQLite.
 - Atributos de Calidad Prioritarios (ISO/IEC 25010):
-  1. Rendimiento (Tiempo de respuesta de la API).
-  2. Disponibilidad (Continuidad operativa del servicio de registro).
+  1. Rendimiento (Tiempo de respuesta en operaciones sobre Sockets TCP y persistencia SQLite).
+  2. Disponibilidad (Continuidad operativa del servidor TCP y monitoreo de SLA).
   3. Mantenibilidad (Bajo acoplamiento y alta cohesión mediante patrones de diseño).
 - Riesgo de Dominio Identificado: Falta de alineación en conceptos ITIL/SLA. Requiere modelar formalmente la matriz de escalamiento (Nivel 1, Nivel 2, Nivel 3) y tiempos de resolución contractuales.
 
@@ -30,7 +30,7 @@
 
 ### 3.1. Estilo Arquitectónico
 
-- Microservicio REST estructurado bajo el patrón Modelo-Vista-Controlador (MVC) o Arquitectura en Capas Limpia (Controller, Service/Domain, Repository).
+- Arquitectura Cliente-Servidor TCP (NDJSON) con cliente Desktop MVC (Java Swing) y Arquitectura en Capas Limpia en el servidor (Application, Domain, Infrastructure con SQLite).
 
 ### 3.2. Catálogo de Patrones GoF Obligatorios
 
@@ -66,11 +66,11 @@
 
 ## 5. LINEAMIENTOS Y RESTRICCIONES DE PROGRAMACIÓN (_VERTICAL SLICE_)
 
-- Alcance Funcional: 1 a 2 CU críticos implementados de punta a punta (Capa de Presentación/API -> Capa de Dominio/Lógica con Patrones -> Capa de Persistencia/BD).
+- Alcance Funcional: 1 a 2 CU críticos implementados de punta a punta (Capa de Presentación Swing MVC -> Transporte TCP NDJSON -> Capa de Aplicación/Dominio con Patrones -> Capa de Persistencia SQLite).
 - Flujo Mandatorio a Ejecutar:
-  1. `POST /tickets`: Creación del ticket vía `Factory Method` calculando la fecha/hora máxima de resolución del SLA.
-  2. Disparo de vencimiento / verificación de SLA: Mecanismo que detecta la expiración y notifica a observadores vía `Observer`.
-  3. Escalamiento automático: Delegación a través de `Chain of Responsibility` cambiando el nivel asignado (N1 -> N2).
+  1. `CREATE_TICKET` sobre Socket TCP: Creación del ticket vía `Factory Method` calculando la fecha/hora máxima de resolución del SLA y persistencia en SQLite.
+  2. Disparo de vencimiento / verificación de SLA: Mecanismo que detecta la expiración y notifica a observadores vía `Observer` (incluyendo push `SLA_ALERT` vía TCP hacia clientes Swing).
+  3. Escalamiento automático: Delegación a través de `Chain of Responsibility` cambiando el nivel asignado (N1 -> N2 -> N3).
 - Trazabilidad Obligatoria: Toda clase e interfaz del código debe tener correspondencia directa 1:1 con el Diagrama de Clases de Diseño y el Diagrama de Componentes de PE1.
 - Criterios de Exclusión (No evaluado / Penalizado):
   - No desarrollar pantallas secundarias no asociadas al CU crítico.
@@ -108,7 +108,7 @@
 
 ### 6.4. PE2: Modelo de Interacciones y Prototipo (Unidad IV)[cite: 8, 9]
 
-- Arquitectura Web (15%): Justificación de la API REST / MVC / Microservicio.
+- Arquitectura Cliente-Servidor TCP / MVC (15%): Justificación del protocolo TCP (NDJSON), patrón Desktop MVC (Java Swing) y persistencia SQLite.
 - Diagramas de Secuencia (15%): Uso riguroso de fragmentos combinados (`alt`, `opt`, `loop`, `par`) en el CU crítico.
 - Prototipo Funcional (35%): Ejecución end-to-end demostrable del vertical slice.
 - Plan y Casos de Prueba (25%): Diseño riguroso de partición de equivalencia, valores límite y cobertura de código.

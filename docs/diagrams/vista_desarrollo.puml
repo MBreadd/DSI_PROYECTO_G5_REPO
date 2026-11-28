@@ -1,69 +1,111 @@
 @startuml vista_desarrollo
-title Vista de Desarrollo (Kruchten 4+1) - Estructura de Paquetes y Módulos
+title Vista de Desarrollo (Kruchten 4+1) - Estructura de Paquetes Maven en Java 25
 
 skinparam packageStyle rectangle
 skinparam roundcorner 8
 skinparam defaultFontName Arial
-skinparam defaultFontSize 11
+skinparam defaultFontSize 10
+skinparam nodesep 20
+skinparam ranksep 25
 
-package "src" {
+package "src/main/java/pe/edu/unmsm/fisi/servicedesk" as MainJava {
+
   package "presentation" #E6F2FF {
-    class "TicketController.ts" as PC_Ctrl
-    class "CreateTicketDTO.ts" as PC_DTO
-    class "HttpServer.ts" as PC_Server
+    class "ServiceDeskApplication.java" as PR_App
+    class "MainDashboardFrame.java" as PR_Frame
+    class "DesktopTicketController.java" as PR_Ctrl
   }
 
   package "application" #FFF2CC {
-    class "TicketService.ts" as AP_Service
-    class "EscalationResult.ts" as AP_Result
+    package "dto" {
+      class "CreateTicketDTO.java" as AP_CreateDTO
+      class "TicketDTO.java" as AP_TicketDTO
+    }
+    package "services" {
+      interface "ITicketService.java" as AP_IService
+      class "TicketService.java" as AP_Service
+    }
   }
 
   package "domain" #E1D5E7 {
     package "entities" {
-      class "Ticket.ts" as DM_Ticket
-      class "HardwareTicket.ts" as DM_HWTicket
-      class "SoftwareTicket.ts" as DM_SWTicket
-      class "NetworkTicket.ts" as DM_NETTicket
-      class "AccessTicket.ts" as DM_ACCTicket
+      class "Ticket.java" as DM_Ticket
+      class "HardwareTicket.java" as DM_HW
+      class "SoftwareTicket.java" as DM_SW
+      class "NetworkTicket.java" as DM_NET
+      class "AccessTicket.java" as DM_ACC
+      class "EscalationRecord.java" as DM_EscRec
     }
-
+    package "enums" {
+      enum "TicketCategory.java" as DM_Cat
+      enum "ImpactLevel.java" as DM_Imp
+      enum "UrgencyLevel.java" as DM_Urg
+      enum "PriorityLevel.java" as DM_Prio
+      enum "TicketStatus.java" as DM_Stat
+      enum "SupportLevel.java" as DM_Lvl
+    }
     package "factory" {
-      class "TicketFactory.ts" as DM_Factory
-      class "ConcreteFactories.ts" as DM_ConcreteFactories
+      class "CreateTicketData.java" as DM_FactData
+      class "TicketFactory.java" as DM_Factory
+      class "HardwareTicketFactory.java" as DM_HWF
+      class "SoftwareTicketFactory.java" as DM_SWF
+      class "NetworkTicketFactory.java" as DM_NETF
+      class "AccessTicketFactory.java" as DM_ACCF
     }
-
     package "chain" {
-      class "SupportLevelHandler.ts" as DM_Handler
-      class "L1SupportHandler.ts" as DM_L1
-      class "L2SupportHandler.ts" as DM_L2
-      class "L3SupportHandler.ts" as DM_L3
+      class "EscalationResult.java" as DM_EscRes
+      class "SupportLevelHandler.java" as DM_Handler
+      class "L1SupportHandler.java" as DM_L1
+      class "L2SupportHandler.java" as DM_L2
+      class "L3SupportHandler.java" as DM_L3
     }
-
     package "observer" {
-      interface "ISlaObserver.ts" as DM_IObs
-      interface "ISlaSubject.ts" as DM_ISub
-      class "SlaBreachNotifier.ts" as DM_Notifier
-      class "SlaBreachEvent.ts" as DM_Event
+      enum "SlaAlertType.java" as DM_AlertType
+      class "SlaBreachEvent.java" as DM_Event
+      interface "ISlaObserver.java" as DM_IObs
+      interface "ISlaSubject.java" as DM_ISub
+      class "SlaBreachNotifier.java" as DM_Notifier
     }
-
     package "repositories" {
-      interface "ITicketRepository.ts" as DM_IRepo
+      interface "ITicketRepository.java" as DM_IRepo
     }
   }
 
   package "infrastructure" #D5E8D4 {
-    class "InMemoryTicketRepository.ts" as INF_Repo
-    class "ConsoleLogObserver.ts" as INF_LogObs
-    class "EmailAlertObserver.ts" as INF_MailObs
-    class "SlaSchedulerWorker.ts" as INF_Worker
+    package "network" {
+      class "TcpProtocolMessage.java" as INF_Msg
+      class "JsonCodec.java" as INF_Codec
+      class "ServiceDeskTcpServer.java" as INF_Server
+      class "ServiceDeskTcpClient.java" as INF_Client
+    }
+    package "persistence" {
+      class "SqliteTicketRepository.java" as INF_Sqlite
+      class "InMemoryTicketRepository.java" as INF_Mem
+    }
+    package "observers" {
+      class "ConsoleLogObserver.java" as INF_LogObs
+      class "TcpBroadcastObserver.java" as INF_TcpObs
+    }
+    package "workers" {
+      class "SlaSchedulerWorker.java" as INF_Worker
+    }
   }
 }
 
-' Dependencias de capas (Arquitectura Limpia / Inversión de Dependencias)
-presentation ..> application : usa
-application ..> domain : usa
-infrastructure ..|> domain : implementa interfaces
-infrastructure ..> application : provee dependencias
-presentation ..> domain : referencia tipos
+package "src/test/java/pe/edu/unmsm/fisi/servicedesk" as TestJava #F9F9F9 {
+  class "TicketFactoryTest.java\n(JUnit 5)" as T_Factory
+  class "SupportChainTest.java\n(JUnit 5)" as T_Chain
+  class "SlaObserverTest.java\n(JUnit 5)" as T_Observer
+  class "TicketServiceSlaBoundaryTest.java\n(Caja Negra BVA)" as T_BVA
+  class "SqliteAndTcpIntegrationTest.java\n(TCP + SQLite)" as T_Int
+}
+
+' Dependencias entre capas (Clean Architecture / DIP)
+presentation ..> application : invoca DTOs / servicios
+presentation ..> infrastructure : usa ServiceDeskTcpClient
+application ..> domain : orquesta reglas ITIL y GoF
+infrastructure ..|> domain : implementa puertos (DIP)
+infrastructure ..> application : despacha ITicketService
+TestJava ..> MainJava : verifica con JUnit 5 + JaCoCo
 
 @enduml

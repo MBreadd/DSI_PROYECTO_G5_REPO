@@ -1,0 +1,196 @@
+@startuml vista_logica
+title Vista Lógica de la Arquitectura (Kruchten 4+1 / ISO/IEC/IEEE 42010)
+subtitle Sistema de Mesa de Ayuda de TI (Java 25 + Sockets TCP NDJSON + Desktop Swing MVC + SQLite)
+
+skinparam packageStyle rectangle
+skinparam roundcorner 8
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam monochrome false
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+
+' ==========================================================
+' CAPA DE PRESENTACIÓN DESKTOP SWING MVC
+' ==========================================================
+package "pe.edu.unmsm.fisi.servicedesk.presentation" as PresentationPkg #E6F2FF {
+  class ServiceDeskApplication <<Entrypoint>> {
+    + {static} main(args: String[]): void
+  }
+
+  class MainDashboardFrame <<Swing View>> {
+    + renderTickets(tickets: List<TicketDTO>): void
+    + appendSlaAlert(event: SlaBreachEvent): void
+  }
+
+  class DesktopTicketController <<MVC Controller>> {
+    - tcpClient: ServiceDeskTcpClient
+    + createTicket(dto: CreateTicketDTO): void
+    + refreshTickets(): void
+    + takeTicket(ticketId: String, agentName: String): void
+    + manualEscalate(ticketId: String, reason: String): void
+    + resolveTicket(ticketId: String, notes: String): void
+  }
+
+  ServiceDeskApplication ..> MainDashboardFrame : lanza (--client)
+  MainDashboardFrame *-- DesktopTicketController
+}
+
+' ==========================================================
+' CAPA DE APLICACIÓN
+' ==========================================================
+package "pe.edu.unmsm.fisi.servicedesk.application" as ApplicationPkg #FFF2CC {
+  interface ITicketService <<Service Port>> {
+    + createTicket(dto: CreateTicketDTO): Ticket
+    + verifyAndEscalateTicket(ticketId: String, now: Instant): EscalationResult
+    + evaluateActiveTicketsSla(now: Instant): List<EscalationResult>
+    + takeTicket(ticketId: String, agentName: String): Ticket
+    + manualEscalate(ticketId: String, reason: String, now: Instant): EscalationResult
+    + resolveTicket(ticketId: String, notes: String, now: Instant): Ticket
+    + listTickets(): List<Ticket>
+  }
+
+  class TicketService <<Application Service>> {
+    - ticketRepository: ITicketRepository
+    - slaNotifier: ISlaSubject
+    - escalationChain: SupportLevelHandler
+  }
+
+  class CreateTicketDTO <<record>>
+  class TicketDTO <<record>>
+
+  TicketService .up.|> ITicketService
+  TicketService ..> CreateTicketDTO : recibe
+  TicketService ..> TicketDTO : proyecta
+}
+
+' ==========================================================
+' CAPA DE DOMINIO (CORE PURO)
+' ==========================================================
+package "pe.edu.unmsm.fisi.servicedesk.domain" as DomainPkg #F2E6FF {
+
+  package "entities & enums" #FAF4FF {
+    abstract class Ticket <<Root Entity>> {
+      + isSlaBreached(currentTime: Instant): boolean
+      + isNearSlaBreach(currentTime: Instant): boolean
+      + escalate(targetLevel: SupportLevel, reason: String, ts: Instant, ola: Duration): void
+      + {abstract} calculateDefaultSlaHours(): double
+      + {abstract} getSupportProtocol(): String
+    }
+    class HardwareTicket
+    class SoftwareTicket
+    class NetworkTicket
+    class AccessTicket
+    class EscalationRecord <<record>>
+
+    HardwareTicket -up-|> Ticket
+    SoftwareTicket -up-|> Ticket
+    NetworkTicket -up-|> Ticket
+    AccessTicket -up-|> Ticket
+    Ticket *-- EscalationRecord
+  }
+
+  package "factory (GoF)" #FAF4FF {
+    abstract class TicketFactory <<Creator>> {
+      + createTicket(data: CreateTicketData, seq: long, now: Instant): Ticket
+      # {abstract} buildTicket(...): Ticket
+    }
+    class HardwareTicketFactory
+    class SoftwareTicketFactory
+    class NetworkTicketFactory
+    class AccessTicketFactory
+
+    HardwareTicketFactory -up-|> TicketFactory
+    SoftwareTicketFactory -up-|> TicketFactory
+    NetworkTicketFactory -up-|> TicketFactory
+    AccessTicketFactory -up-|> TicketFactory
+  }
+
+  package "chain (GoF)" #FAF4FF {
+    abstract class SupportLevelHandler <<Handler>> {
+      # nextHandler: SupportLevelHandler
+      + handle(ticket: Ticket, reason: String, now: Instant): EscalationResult
+    }
+    class L1SupportHandler
+    class L2SupportHandler
+    class L3SupportHandler
+    class EscalationResult <<record>>
+
+    L1SupportHandler -up-|> SupportLevelHandler
+    L2SupportHandler -up-|> SupportLevelHandler
+    L3SupportHandler -up-|> SupportLevelHandler
+  }
+
+  package "observer (GoF)" #FAF4FF {
+    interface ISlaSubject <<Subject>> {
+      + attach(o: ISlaObserver): void
+      + detach(o: ISlaObserver): void
+      + notifyObservers(event: SlaBreachEvent): void
+    }
+    interface ISlaObserver <<Observer>> {
+      + onSlaBreached(event: SlaBreachEvent): void
+    }
+    class SlaBreachNotifier <<ConcreteSubject>>
+    class SlaBreachEvent <<record>>
+
+    SlaBreachNotifier .up.|> ISlaSubject
+    ISlaSubject o-right- ISlaObserver
+    ISlaObserver ..> SlaBreachEvent : consume
+  }
+
+  package "repositories (SPI)" #FAF4FF {
+    interface ITicketRepository <<Repository Port>> {
+      + save(ticket: Ticket): void
+      + update(ticket: Ticket): void
+      + findById(id: String): Optional<Ticket>
+      + findAll(): List<Ticket>
+      + findActiveTickets(): List<Ticket>
+      + nextSequenceNumber(): long
+    }
+  }
+
+  TicketFactory ..> Ticket : instancia
+  SupportLevelHandler ..> Ticket : escala
+  SlaBreachNotifier ..> SlaBreachEvent : publica
+}
+
+' ==========================================================
+' CAPA DE INFRAESTRUCTURA (TCP + SQLITE + OBSERVERS + WORKER)
+' ==========================================================
+package "pe.edu.unmsm.fisi.servicedesk.infrastructure" as InfrastructurePkg #E8F8F5 {
+  class ServiceDeskTcpClient <<TCP Client>> {
+    + sendRequest(action: String, payload: Object): TcpProtocolMessage
+  }
+  class ServiceDeskTcpServer <<TCP Server>> {
+    + start(): void
+    + broadcastEvent(action: String, payload: Object): void
+  }
+  class TcpProtocolMessage <<record>>
+  class JsonCodec <<NDJSON Codec>>
+
+  class SqliteTicketRepository <<SQLite Adapter>>
+  class InMemoryTicketRepository <<Memory Adapter>>
+
+  class ConsoleLogObserver <<Observer Adapter>>
+  class TcpBroadcastObserver <<Observer Adapter>>
+  class SlaSchedulerWorker <<Daemon Worker>>
+
+  SqliteTicketRepository .up.|> ITicketRepository
+  InMemoryTicketRepository .up.|> ITicketRepository
+  ConsoleLogObserver .up.|> ISlaObserver
+  TcpBroadcastObserver .up.|> ISlaObserver
+  ServiceDeskTcpServer ..> ITicketService : despacha comandos
+  SlaSchedulerWorker ..> ITicketService : verifica SLAs
+  TcpBroadcastObserver ..> ServiceDeskTcpServer : difunde SLA_ALERT
+}
+
+' ==========================================================
+' RELACIONES INTER-CAPAS (DIP)
+' ==========================================================
+DesktopTicketController ..> ServiceDeskTcpClient : usa Socket TCP
+ServiceDeskTcpClient ..> ServiceDeskTcpServer : NDJSON Puerto 5050
+PresentationPkg ..> CreateTicketDTO : usa
+ApplicationPkg ..> DomainPkg : orquesta núcleo
+InfrastructurePkg ..> DomainPkg : implementa contratos (DIP)
+
+@enduml

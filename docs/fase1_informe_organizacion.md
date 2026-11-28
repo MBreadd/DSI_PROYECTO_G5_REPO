@@ -65,7 +65,7 @@ Diseñar e implementar un prototipo vertical de un Sistema de Mesa de Ayuda de T
 
 1. **Analizar** los procesos operativos de soporte de la OGTI y formalizar los requisitos funcionales y no funcionales bajo el estándar internacional ISO/IEC 25010:2011.
 2. **Diseñar** la arquitectura lógica del sistema mediante el modelo de vistas 4+1 (Kruchten) y artefactos UML 2.5.1, aplicando los patrones GoF _Factory Method_, _Chain of Responsibility_ y _Observer_.
-3. **Implementar** un prototipo vertical (_vertical slice_) en Node.js/TypeScript que cubra de punta a punta el caso de uso crítico de registro y escalamiento automatizado de incidencias por vencimiento de SLA.
+3. **Implementar** un prototipo vertical (_vertical slice_) en **Java 25 LTS** bajo arquitectura Cliente-Servidor con **Sockets TCP (NDJSON)**, interfaz **Desktop Swing MVC multi-rol en red LAN** y persistencia **SQLite**, cubriendo de punta a punta el caso de uso crítico de registro y escalamiento automatizado de incidencias por vencimiento de SLA.
 4. **Probar** la solución mediante pruebas unitarias de caja blanca (cobertura de ramas y sentencias) y pruebas funcionales de caja negra (particiones de equivalencia y análisis de valores límite temporales).
 
 ---
@@ -78,26 +78,26 @@ El proyecto se enfoca en un prototipo vertical de alta fidelidad que garantice t
 
 - **Flujo E2E Crítico:** Implementación integral del CU _"Registrar incidencia y escalarla automáticamente al vencer SLA"_.
 - **Pila Arquitectónica Completa:**
-  - _Capa de Presentación / API REST:_ Endpoints para creación de incidencias, verificación de vencimiento y consulta de estado.
-  - _Capa de Aplicación / Servicios:_ Coordinación de casos de uso y orquestación de patrones de software.
+  - _Capa de Presentación (Desktop Swing MVC) y Transporte TCP:_ Interfaz gráfica multi-rol en red LAN (`MainDashboardFrame` y `DesktopTicketController`) comunicada mediante **Sockets TCP (NDJSON)** en el puerto `5050` para registro de incidencias (`CREATE_TICKET`), verificación de SLA (`VERIFY_SLA`) y consulta de estado (`GET_TICKET` / `LIST_TICKETS`).
+  - _Capa de Aplicación / Servicios:_ Coordinación de casos de uso (`TicketService`) y orquestación de patrones de software.
   - _Capa de Dominio:_ Entidades ricas, reglas ITIL v4 y tres patrones GoF obligatorios (_Factory Method_, _Chain of Responsibility_, _Observer_).
-  - _Capa de Persistencia:_ Abstracción desacoplada mediante patrón Repository e implementación en memoria/persistencia ligera.
+  - _Capa de Persistencia:_ Abstracción desacoplada mediante patrón Repository (`ITicketRepository`) con persistencia relacional en **SQLite** (`SqliteTicketRepository` sobre `servicedesk.db`) e implementación en memoria (`InMemoryTicketRepository`) para pruebas unitarias.
 - **Suite de Pruebas:**
   - Pruebas de Caja Negra: Particiones de equivalencia y valores límite sobre las fronteras temporales del SLA ($T - 1$ s, $T$, $T + 1$ s).
   - Pruebas de Caja Blanca: Cobertura exhaustiva de caminos independientes y bifurcaciones en los manejadores de soporte (N1, N2 y N3).
 
 #### 2.4.2 Alcance Excluido (Out-of-Scope)
 
-- **Autenticación Compleja y Roles Distribuidos:** No se implementará SSO, OAuth2/OIDC ni federación con Active Directory institucional (la identidad del operador/usuario se inyecta por cabeceras de contexto).
+- **Autenticación Compleja y Roles Distribuidos:** No se implementará SSO, OAuth2/OIDC ni federación con Active Directory institucional (el operador selecciona su rol operativo —Solicitante, N1, N2 o N3— en la interfaz Desktop Swing MVC y lo envía en las tramas del protocolo TCP).
 - **Módulos de Reportería y BI Extensos:** No se construirán dashboards analíticos ni motores de exportación documental (PDF/Excel).
-- **Interfaces Web Cosméticas:** Se prescinde de frontends de múltiples vistas; la interacción se valida mediante API REST, OpenAPI y clientes HTTP automatizados.
+- **Interfaces Web o Navegadores:** Se prescinde de frontends web; la interacción operativa en red LAN se provee exclusivamente mediante clientes de escritorio Java Swing MVC comunicados por Sockets TCP (NDJSON) y validados con pruebas automatizadas en JUnit 5.
 - **Gestión de Problemas y Cambios ITIL:** El sistema cubre exclusivamente la Gestión de Incidentes; no incluye Change Management ni Problem Management.
 
 #### 2.4.3 Restricciones Técnicas y Metodológicas
 
 - **Restricción R-01 (Trazabilidad 1:1):** Cada clase, método e interfaz implementada en código debe corresponderse estrictamente con el Diagrama de Clases de Diseño (PE1) y el Diagrama de Secuencia (PE2).
 - **Restricción R-02 (Estándar Notacional):** Todo artefacto visual debe adherirse a OMG UML 2.5.1 y OMG BPMN 2.0 en código PlantUML compilable.
-- **Restricción R-03 (Microservicio Autónomo):** La solución debe ser autosuficiente y ejecutable en entorno local con dependencias declaradas en `package.json`, sin requerir servicios privativos de nube.
+- **Restricción R-03 (Sistema Autónomo en Java 25 + Maven):** La solución debe ser autosuficiente y ejecutable en entorno local/LAN mediante JVM 25 LTS y artefacto JAR compilado con Maven (`pom.xml`), utilizando SQLite embebido (`servicedesk.db`) sin requerir servicios privativos de nube ni servidores web.
 
 #### 2.4.4 Supuestos Operativos
 
@@ -119,7 +119,7 @@ Clasificados con prioridad MoSCoW (_Must have_, _Should have_, _Could have_, _Wo
 | **RF-01** | El sistema debe permitir registrar una incidencia capturando título, descripción, categoría (`Hardware`, `Software`, `Redes`, `Accesos`), impacto y urgencia, generando un identificador correlativo único.                  | Adecuación Funcional         | **Must (Obligatorio)** | CU-01: Registrar Incidencia |
 | **RF-02** | El sistema debe inicializar polimórficamente la entidad de ticket según su categoría, calculando la prioridad ITIL y la marca temporal exacta de vencimiento del SLA (`dueAt`).                                              | Adecuación Funcional         | **Must (Obligatorio)** | CU-01: Registrar Incidencia |
 | **RF-03** | El sistema debe proveer un mecanismo de verificación temporal que evalúe periódicamente o bajo demanda si un ticket ha sobrepasado su fecha límite de resolución (`dueAt`).                                                  | Adecuación Funcional         | **Must (Obligatorio)** |  CU-02: Escalar Incidencia  |
-| **RF-04** | Al detectar la expiración de un SLA, el sistema debe disparar un evento de alerta hacia los observadores suscritos (notificador en consola/log y canal de eventos).                                                          | Adecuación Funcional         | **Must (Obligatorio)** |  CU-02: Escalar Incidencia  |
+| **RF-04** | Al detectar la expiración de un SLA, el sistema debe disparar un evento de alerta hacia los observadores suscritos (notificador en consola/log y difusión push `SLA_ALERT` vía Sockets TCP hacia los clientes Swing).                                                          | Adecuación Funcional         | **Must (Obligatorio)** |  CU-02: Escalar Incidencia  |
 | **RF-05** | El sistema debe delegar el ticket vencido o de alta complejidad a través de una cadena secuencial de manejadores (N1 $\rightarrow$ N2 $\rightarrow$ N3), actualizando su estado a `ESCALADO` y reasignando el nivel técnico. | Adecuación Funcional         | **Must (Obligatorio)** |  CU-02: Escalar Incidencia  |
 | **RF-06** | El sistema debe permitir consultar un ticket por su ID, exponiendo el nivel de soporte asignado, historial de escalamiento, marcas temporales de SLA y estado actual.                                                        | Adecuación Funcional         | **Should (Deseable)**  |   CU-03: Consultar Ticket   |
 
@@ -127,11 +127,11 @@ Clasificados con prioridad MoSCoW (_Must have_, _Should have_, _Could have_, _Wo
 
 | Código RNF | Característica / Subcaracterística ISO/IEC 25010   | Descripción Técnica y Restricción                                                                                                                                | Métrica / Criterio de Aceptación Cuantitativo                                                                                       | Método de Verificación                                                      |
 | :--------- | :------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------- |
-| **RNF-01** | **Rendimiento** / Comportamiento temporal          | El tiempo de respuesta de la API REST para el endpoint de registro (`POST /tickets`) debe ser óptimo bajo condiciones normales de carga de la red institucional. | Tiempo de respuesta en percentil 95 ($P_{95}$) $\le$ 200 ms con carga concurrente de 50 peticiones/seg.                             | Prueba de carga con herramienta automatizada (k6 / Artillery / autocannon). |
-| **RNF-02** | **Fiabilidad** / Disponibilidad                    | El servicio central de gestión y monitoreo de tickets debe operar continuamente durante la jornada laboral de la entidad (08:00 a 18:00 hrs).                    | Disponibilidad mensual $\ge$ 99.5% en horario laboral. Tiempo medio de recuperación ($MTTR$) $\le$ 15 min ante fallos no fatales.   | Monitoreo de uptime y logs de disponibilidad de servicio.                   |
-| **RNF-03** | **Mantenibilidad** / Modularidad                   | El código debe estructurarse en capas limpias y aplicar patrones GoF para incorporar nuevas categorías o manejadores sin modificar el código cliente (OCP).      | Cumplimiento del principio Abierto/Cerrado. Ausencia de referencias circulares en el grafo de módulos.                              | Análisis estático de dependencias y revisión de código.                     |
-| **RNF-04** | **Mantenibilidad** / Testeabilidad (_Testability_) | La lógica de negocio nuclear (cálculo de SLA, factoría y cadena de escalamiento) debe validarse con pruebas unitarias automatizadas.                             | Cobertura de ramas (_branch coverage_) $\ge$ 90% en la cadena de escalamiento y factoría. Cobertura de líneas $\ge$ 85% en dominio. | Reporte automatizado de cobertura con test runner (Vitest / Jest).          |
-| **RNF-05** | **Seguridad** / Integridad                         | El sistema debe validar estrictamente los payloads de entrada en los endpoints REST, rechazando esquemas malformados o categorías no soportadas.                 | 100% de peticiones con datos inválidos deben responder con código HTTP 400 Bad Request estructurado, sin fugar trazas internas.     | Pruebas de caja negra con valores límite y particiones inválidas.           |
+| **RNF-01** | **Rendimiento** / Comportamiento temporal          | El tiempo de respuesta de la operación TCP `CREATE_TICKET` (serialización NDJSON sobre Socket TCP y persistencia en SQLite) debe ser óptimo bajo condiciones normales de carga en la red LAN institucional. | Tiempo de respuesta en percentil 95 ($P_{95}$) $\le$ 200 ms para la operación TCP `CREATE_TICKET` con carga concurrente de clientes en LAN. | Pruebas de rendimiento automatizadas sobre Socket TCP en JUnit 5. |
+| **RNF-02** | **Fiabilidad** / Disponibilidad                    | El servidor central TCP (`ServiceDeskTcpServer`) y el monitor de SLA (`SlaSchedulerWorker`) deben operar continuamente durante la jornada laboral de la entidad (08:00 a 18:00 hrs). | Disponibilidad mensual $\ge$ 99.5% en horario laboral. Tiempo medio de recuperación ($MTTR$) $\le$ 15 min ante fallos no fatales.   | Monitoreo de uptime, reconexión TCP y logs de disponibilidad de servicio. |
+| **RNF-03** | **Mantenibilidad** / Modularidad                   | El código debe estructurarse en capas limpias y aplicar patrones GoF para incorporar nuevas categorías o manejadores sin modificar el código cliente (OCP).      | Cumplimiento del principio Abierto/Cerrado. Ausencia de referencias circulares en el grafo de paquetes Java.                       | Análisis estático de dependencias y revisión de código.                     |
+| **RNF-04** | **Mantenibilidad** / Testeabilidad (_Testability_) | La lógica de negocio nuclear (cálculo de SLA, factoría, cadena de escalamiento y persistencia SQLite) debe validarse con pruebas unitarias y de integración automatizadas. | Cobertura de ramas (_branch coverage_) $\ge$ 90% en la cadena de escalamiento y factoría. Cobertura de líneas $\ge$ 85% en dominio. | Reporte automatizado de cobertura con **JUnit 5 + JaCoCo**.               |
+| **RNF-05** | **Seguridad** / Integridad                         | El sistema debe validar estrictamente la integridad estructural de los comandos TCP (NDJSON) y sus payloads de entrada, rechazando tramas malformadas, acciones desconocidas o categorías no soportadas. | 100% de comandos TCP con datos o estructura inválida deben responder con `TcpProtocolMessage` de error (`ok=false`) estructurado, sin fugar trazas internas ni interrumpir el socket servidor. | Pruebas de caja negra sobre comandos TCP con valores límite y particiones inválidas. |
 
 ---
 
