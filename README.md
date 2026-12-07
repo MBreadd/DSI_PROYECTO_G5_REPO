@@ -242,12 +242,24 @@ DSI_PROYECTO_G5_REPO/
 
 ---
 
+## 👥 Integrantes del equipo
+
+| N.º | Integrante | Código de estudiante |
+|---:|---|---|
+| 1 | Luis Mario Saldaña Sánchez | 24200038 |
+| 2 | Sebastian Emanuel Quezada Pairazaman | 24200030 |
+| 3 | Granda Salazar Rodrigo Christopher | 24200017 |
+| 4 | Tamara Lloclla, Roger Marcelo | 23200220 |
+| 5 | Juan Pablo Quispe Arango | 24200121 |
+| 6 | Milagros Sofia Treviño Alvarado | 24200219 |
+
+---
+
 ## 🎓 Contexto académico
 
-**Universidad Nacional Mayor de San Marcos**
-
+**Universidad Nacional Mayor de San Marcos (UNMSM)**  
 Facultad de Ingeniería de Sistemas e Informática (FISI)  
-Escuela Profesional de Ingeniería de Sistemas
+Escuela Profesional de Ingeniería de Sistemas.
 
 - **Asignatura:** Diseño de Sistemas de Información.
 - **Semestre:** 2026-2.
